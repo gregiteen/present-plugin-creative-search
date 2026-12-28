@@ -35,3 +35,6 @@ GEMINI.md
 /openwiki/.last-update.json
 /openwiki/.refresh-attempt.json
 /openwiki/.run.json
+
+# Internal Project Manager records (public-repo firewall: keep local, never track in public repos)
+docs/projects/
