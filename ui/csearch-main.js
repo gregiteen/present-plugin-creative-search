@@ -183,7 +183,7 @@ template.innerHTML = `
     <div class="brand-icon">CS</div>
     <div class="brand-text">
       <h2>Creative Search</h2>
-      <p class="sub">Total Recall Plugin v2.0.0 — SearXNG Metasearch</p>
+      <p class="sub">Present Plugin v2.0.0 — SearXNG Metasearch</p>
     </div>
   </div>
 

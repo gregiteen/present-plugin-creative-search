@@ -46,7 +46,7 @@ On November 8 the authenticated installed query returned 15 structured results t
 
 ## Installation boundary
 
-Install as a Total Recall plugin and run `total-recall csearch`. Settings and memory use the Total Recall host. This repository does not declare a standalone brick.
+Install as a Present plugin and run `total-recall csearch`. Settings and memory use the Present host. This repository does not declare a standalone brick.
 
 ## Using this from an agent
 

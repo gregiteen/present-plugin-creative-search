@@ -11,7 +11,7 @@ SearXNG-powered creative metasearch with categories, deep research, and memory i
 
 ## When to Use
 
-Use the `creative-search` Total Recall plugin (`total-recall csearch`) instead of ad-hoc scripts or raw commands whenever working on creative search tasks.
+Use the `creative-search` Present plugin (`total-recall csearch`) instead of ad-hoc scripts or raw commands whenever working on creative search tasks.
 
 ## Commands
 
