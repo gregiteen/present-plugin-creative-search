@@ -48,10 +48,12 @@ function jsonResponse(body, ok = true, status = 200) {
 
 beforeEach(() => {
   process.exitCode = 0;
+  vi.stubEnv('TR_CLI', '/mock/bin/total-recall.mjs');
   vi.mocked(loadConfig).mockResolvedValue(CONFIG);
   vi.mocked(configuredEngines).mockResolvedValue({ engines: [], categories: ['general', 'news'] });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   process.exitCode = 0;
@@ -153,6 +155,19 @@ describe('csearch owner CLI contract', () => {
     const { stdout, result } = await capture(['remember', 'topic', '--json']);
     expect(JSON.parse(stdout)).toMatchObject({ saved: true, ok: true });
     expect(result.exitCode).toBe(0);
+  });
+
+  it('reports missing TR_CLI/TR_PACKAGE_ROOT truthfully on remember', async () => {
+    vi.stubEnv('TR_CLI', '');
+    vi.stubEnv('TR_PACKAGE_ROOT', '');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      results: [{ title: 'One', url: 'https://one.example', engine: 'source' }],
+      unresponsive_engines: [],
+    })));
+    const { stdout, result } = await capture(['remember', 'topic', '--json']);
+    expect(JSON.parse(stdout)).toMatchObject({ saved: false, ok: false, status: 'error' });
+    expect(JSON.parse(stdout).error).toContain('Total Recall CLI path unavailable');
+    expect(result.exitCode).toBe(1);
   });
 
   it('fails an all-failed stats run and keeps the returned summary', async () => {

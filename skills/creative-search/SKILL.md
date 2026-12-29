@@ -31,4 +31,7 @@ total-recall csearch fetch <url>  # Read a result page and extract its text
 total-recall csearch news <terms>  # Search the news category
 total-recall csearch images <terms>  # Search the images category
 total-recall csearch videos <terms>  # Search the videos category
+total-recall csearch sources  # List available free API, SearXNG-bang, and optional paid-API sources
+total-recall csearch source <id> <query>  # Query one named source adapter directly
+total-recall csearch search <query> --sources <list>  # Fan out across multiple sources with merged ranked evidence
 ```
