@@ -349,7 +349,7 @@ export async function run(argv) {
         const data = { ok: true, status: sources.length ? 'ok' : 'empty', count: sources.length, categories: [...new Set(all.flatMap(source => source.categories))].sort(), sources };
         return finish(data, json, () => {
           console.log('\n Creative Search — Free Sources\n');
-          for (const source of sources) console.log(`  ${source.id.padEnd(16)} ${source.categories.join(', ')} — ${source.label}${source.kind === 'searxng-bang' ? ` (${source.bang})` : ''}`);
+          for (const source of sources) console.log(`  ${source.id.padEnd(16)} ${source.categories.join(', ')} — ${source.label}${source.kind === 'searxng-bang' ? ` (${source.bang})` : source.kind === 'disabled' ? ' (unavailable: scoped Auth qualification)' : ''}`);
           console.log(`\n  Categories: ${data.categories.join(', ')}`);
         });
       }
@@ -361,7 +361,7 @@ export async function run(argv) {
         return finish(data, json, data => {
           console.log(`\n ${data.label} — "${q}" (${data.status})\n`);
           if (data.error) console.error(`  ${data.error}`);
-          for (const [i, r] of (data.results || []).entries()) console.log(`  ${i + 1}. ${r.title}\n     ${r.url}${r.snippet ? `\n     ${r.snippet.slice(0, 200)}` : ''}`);
+          for (const [i, r] of (data.results || []).entries()) console.log(`  ${i + 1}. ${r.title}\n     ${r.url}${r.snippet ? `\n     ${r.snippet.slice(0, 200)}` : ''}${r.meta?.rightsStatus ? `\n     Rights: ${r.meta.rightsStatus} · ${r.meta.licenseBucket || 'manual-review'} · ${r.meta.licenseUrl || r.meta.policyUrl || ''}` : ''}`);
         });
       }
       case 'search': {
@@ -372,7 +372,7 @@ export async function run(argv) {
           console.log(`\n Creative Search — "${data.query}" across ${data.sources.length} sources (${data.status})\n`);
           for (const outcome of data.outcomes) console.log(`  ${outcome.source}: ${outcome.ok ? `${outcome.count} results` : `ERROR ${outcome.error}`}`);
           console.log('');
-          data.results.forEach((r, i) => console.log(`  ${i + 1}. ${r.title} [${(r.sources || [r.source]).join(', ')}]\n     ${r.url}`));
+          data.results.forEach((r, i) => console.log(`  ${i + 1}. ${r.title} [${(r.sources || [r.source]).join(', ')}]\n     ${r.url}${r.meta?.rightsStatus ? `\n     Rights: ${r.meta.rightsStatus} · ${r.meta.licenseBucket || 'manual-review'} · ${r.meta.licenseUrl || r.meta.policyUrl || ''}` : ''}`));
           if (!data.ok) console.error(data.error);
         });
       }

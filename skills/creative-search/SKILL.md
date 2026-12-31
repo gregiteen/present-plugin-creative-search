@@ -1,7 +1,7 @@
 ---
 name: creative-search
 description: "SearXNG-powered creative metasearch with categories, deep research, and memory integration."
-version: 2.3.0
+version: 2.4.0
 repo_scoped: false
 ---
 
@@ -35,6 +35,10 @@ total-recall csearch sources  # List available free API, SearXNG-bang, and optio
 total-recall csearch source <id> <query>  # Query one named source adapter directly
 total-recall csearch search <query> --sources <list>  # Fan out across multiple sources with merged ranked evidence
 ```
+
+## Documentary footage
+
+`present csearch sources footage --json` lists two keyless compatible-item-license metadata sources: `prelingerfootage` and `commonsfootage`. Fan out explicitly with `present csearch search --sources prelingerfootage,commonsfootage --limit 5 --timeout 22000 "topic" --json`. Review item links and exact licenses; CC BY-SA requires adaptation-license review, and independent audio, releases, and third-party rights must be checked. `nasafootage` is separate manual-review metadata only (not compatible-license fan-out). `present csearch sources footage-keyed --json` lists unavailable Pexels/Pixabay/Coverr descriptors. No media downloading or paid requests.
 
 ## Public historical archives
 

@@ -24,6 +24,16 @@ total-recall csearch query --categories science "public example query" --json
 
 After approving the configured SearXNG instance, use a non-sensitive query. The response distinguishes successful, empty and degraded results from a failed request. `remember` additionally writes through the memory CLI, so use it only when explicitly saving is intended.
 
+## Footage
+
+```sh
+present csearch sources footage --json
+present csearch search --sources prelingerfootage,commonsfootage --limit 5 --timeout 22000 "cell division" --json
+present csearch source nasafootage "cell biology" --json
+```
+
+The first two sources return only compatible reported individual-license metadata, not a clearance decision. NASA requires manual rights review. Check license terms, share-alike, attribution, third-party content and soundtrack rights before editing. No footage or audio files are downloaded.
+
 ## Local verification
 
 Executed `node node_modules/vitest/vitest.mjs run config.spec.mjs` on the Mac. Seven tests passed using an injected fetch adapter (exit 0).

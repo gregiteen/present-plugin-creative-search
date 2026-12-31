@@ -11,7 +11,7 @@ const decode = value => String(value ?? '')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
   .replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (whole, n) => { const cp = Number(n); return Number.isSafeInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : whole; });
 
-const UA = 'Present-CreativeSearch/2.3.0 (+https://github.com/gregiteen/tr-plugin-creative-search)';
+const UA = 'Present-CreativeSearch/2.4.0 (+https://github.com/gregiteen/tr-plugin-creative-search)';
 
 async function getJson(url, fetchImpl, timeoutMs = 12000) {
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json', 'user-agent': UA } });
@@ -79,8 +79,105 @@ async function locCatalogue(query, { limit, fetchImpl }, source, collection) {
   }));
   return resultEnvelope(records, data.pagination?.total, 'Library of Congress', rows);
 }
+// Footage metadata only: never retrieve media files or assume collection-wide copyright clearance.
+function footageLicense(value, label, restrictions = '') {
+  if (restrictions || /\b(?:noncommercial|non-commercial|no derivatives|all rights reserved|restricted)\b/i.test(label)) return null;
+  const url = publicUrl(value);
+  if (!url) return null;
+  const u = new URL(url);
+  if (u.hostname !== 'creativecommons.org' || u.search || u.hash) return null;
+  const path = u.pathname.replace(/\/$/, '');
+  const cc = path.match(/^\/licenses\/(by|by-sa)\/(1\.0|2\.0|2\.5|3\.0|4\.0)$/);
+  const pd = /^\/(?:publicdomain\/(?:zero|mark)\/1\.0|licenses\/publicdomain)$/.test(path);
+  if (!cc && !pd) return null;
+  if (/\bCC BY-(?:NC|ND)\b/i.test(label) || (cc && /public domain|CC0/i.test(label)) || (pd && /CC BY/i.test(label)) || (cc?.[1] === 'by' && /share.?alike|BY-SA/i.test(label))) return null;
+  const shareAlike = cc?.[1] === 'by-sa';
+  return {
+    licenseUrl: u.href, license: label || (pd ? 'Provider public-domain designation' : 'CC ' + cc[1].toUpperCase() + ' ' + cc[2]),
+    commercialEditable: 'conditional', licenseBucket: shareAlike ? 'share-alike' : pd ? 'public-domain' : 'attribution', shareAlike: Boolean(shareAlike), rightsStatus: 'provider-asserted',
+    rightsScope: 'visual-work copyright metadata only; verify rights in audio, third-party content, releases, and jurisdiction',
+    reuseConditions: shareAlike ? 'Credit creator, link license, identify changes; adapted work must use compatible license.' : pd
+      ? 'Verify public-domain designation, provenance and relevant jurisdiction.' : 'Credit creator, link license and identify changes.',
+    observedAt: new Date().toISOString(),
+  };
+}
+
+async function commonsFootage(query, { limit, fetchImpl }) {
+  const u = endpoint('https://commons.wikimedia.org/w/api.php', {
+    action:'query', generator:'search', gsrsearch: query + ' filetype:video', gsrnamespace:6,
+    gsrlimit:clamp(limit * 3,1,50), prop:'imageinfo',
+    iiprop:'url|mime|mediatype|extmetadata',
+    iiextmetadatafilter:'LicenseShortName|LicenseUrl|UsageTerms|Artist|Credit|AttributionRequired|ImageDescription|Restrictions',
+    format:'json', formatversion:2,
+  });
+  const data = await getJson(u, fetchImpl);
+  if (data.error) throw new Error('Wikimedia Commons: '+textField(data.error.info || data.error.code));
+  if (!data.query && data.batchcomplete !== true && data.batchcomplete !== '') throw new Error('Wikimedia Commons: unexpected response shape');
+  const rows = requireRows(data.query?.pages ?? [], 'Wikimedia Commons footage');
+  const records = rows.sort((a,b)=>(a.index ?? 0)-(b.index ?? 0)).flatMap(row => {
+    const info = row.imageinfo?.[0];
+    if (!info || info.mediatype !== 'VIDEO' || !/^(?:video\/[a-z0-9.+-]+|application\/ogg)$/i.test(info.mime || '') || !Number.isInteger(row.pageid)) return [];
+    const field = key => textField(info.extmetadata?.[key]?.value);
+    const rights = footageLicense(field('LicenseUrl'),field('LicenseShortName'),field('Restrictions'));
+    if (!rights || (!field('Artist') && !rights.licenseUrl.includes('/publicdomain'))) return [];
+    const url = 'https://commons.wikimedia.org/wiki/Special:Redirect/page/' + row.pageid;
+    return [{title:textField(row.title) || 'Commons footage',url,snippet:field('ImageDescription'),source:'commonsfootage',
+      meta:{id:String(row.pageid),mediaType:'video',mime:info.mime,creator:field('Artist'),credit:field('Credit'),attributionRequired:field('AttributionRequired'),...rights}}];
+  });
+  return {results:records.slice(0,limit),total:records.length};
+}
+
+async function prelingerFootage(query, { limit, fetchImpl }) {
+  // Literal user words only; collection and media type are server AND client constraints.
+  const literal = String(query).replace(/[\\"]/g,' ').trim();
+  const u = endpoint('https://archive.org/advancedsearch.php', {q:'collection:prelinger AND mediatype:movies AND licenseurl:* AND "'+literal+'"',output:'json',rows:clamp(limit * 3,1,50),page:1,
+    'fl[]':['identifier','title','creator','date','mediatype','collection','description','rights','licenseurl']});
+  const data=await getJson(u,fetchImpl);
+  const rows=requireRows(data.response?.docs,'Prelinger footage',data.error || data.responseHeader?.status && 'provider search error');
+  const records=rows.flatMap(row=>{
+    if (row.mediatype !== 'movies' || !asList(row.collection).includes('prelinger') || typeof row.identifier !== 'string' || !/^[A-Za-z0-9._-]+$/.test(row.identifier)) return [];
+    const links=asList(row.licenseurl);
+    // Multiple competing licenses and unexplained rights assertions need manual review.
+    if (links.length !== 1 || (row.rights && !/^(public domain|cc0|cc by(?:-sa)? [\d.]+)$/i.test(textField(row.rights)))) return [];
+    const rights=footageLicense(links[0],textField(row.rights));
+    if (!rights || (!textField(row.creator) && !rights.licenseUrl.includes('/publicdomain'))) return [];
+    return [{title:textField(row.title)||row.identifier,url:'https://archive.org/details/'+encodeURIComponent(row.identifier),snippet:textField(row.description),source:'prelingerfootage',
+      meta:{id:row.identifier,mediaType:'video',catalogueMediaType:'movies',creator:textField(row.creator),credit:textField(row.creator),date:textField(row.date),...rights}}];
+  });
+  return {results:records.slice(0,limit),total:records.length};
+}
+
+async function nasaFootage(query, {limit,fetchImpl}) {
+  const u=endpoint('https://images-api.nasa.gov/search',{q:query,media_type:'video',page_size:clamp(limit,1,25)});
+  const data=await getJson(u,fetchImpl);
+  const rows=requireRows(data.collection?.items,'NASA Image and Video Library', data.error);
+  const records=rows.flatMap(row=>{
+    const item=row.data?.[0];
+    if (item?.media_type !== 'video' || !/^[A-Za-z0-9._-]+$/.test(item.nasa_id || '')) return [];
+    // General NASA policy is NOT an item license, particularly for supplied soundtracks.
+    return [{title:textField(item.title)||item.nasa_id,url:'https://images.nasa.gov/details/'+encodeURIComponent(item.nasa_id),snippet:textField(item.description),source:'nasafootage',
+      meta:{id:item.nasa_id,mediaType:'video',creator:textField(item.photographer||item.center),credit:textField(item.secondary_creator||item.center),date:textField(item.date_created),
+        rightsStatus:'manual-review',commercialEditable:'unverified',policyUrl:'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+        rightsScope:'general NASA policy only, no item-specific license; verify third-party footage, soundtrack, publicity and logo rights',
+        thirdPartyAudioNotice:/music provided|production music|soundtrack|music courtesy/i.test(item.description || ''),observedAt:new Date().toISOString()}}];
+  });
+  return {results:records,total:records.length};
+}
+
 /** Public key-free API adapters. Reachability varies by provider; errors stay explicit. */
 export const API_ADAPTERS = {
+  prelingerfootage: {
+    label:'Prelinger Archive footage', categories:['footage'], description:'Movie-only metadata with explicit compatible item license, not collection-wide permission; rights review required',
+    qualification:'provider metadata verified; rights conditional',search:prelingerFootage,
+  },
+  commonsfootage: {
+    label:'Wikimedia Commons footage', categories:['footage'], description:'Video-only file-page metadata with explicit compatible CC license; attribution and ShareAlike recorded',
+    qualification:'provider metadata verified; rights conditional',search:commonsFootage,
+  },
+  nasafootage: {
+    label:'NASA Image and Video Library', categories:['footage-review'], description:'Video metadata discovery only; NASA policy is not item clearance, third-party music may be present',
+    qualification:'provider metadata verified; manual rights review',search:nasaFootage,
+  },
   internetarchive: {
     label: 'Internet Archive', categories: ['archives','history','genealogy','books','reference'],
     description: 'Public item metadata; digitization and access vary by item, not full-text person search', qualification: 'live-verified metadata search',
@@ -418,24 +515,33 @@ export function resolveSourceId(name) {
   const key = String(name || '').toLowerCase().replace(/\s+/g, '');
   if (API_ADAPTERS[name] || PAID_ADAPTERS[name] || BANG_ADAPTERS[name]) return name;
   if (BANG_ALIASES[key] && (API_ADAPTERS[BANG_ALIASES[key]] || BANG_ADAPTERS[BANG_ALIASES[key]])) return BANG_ALIASES[key];
+  if (Object.hasOwn(DISABLED_FOOTAGE,key)) return key;
   if (API_ADAPTERS[key]) return key;
   if (PAID_ADAPTERS[key]) return key;
   if (BANG_ADAPTERS[key]) return key;
   return null;
 }
 
+// Metadata-only descriptors; no unauthorized key lookup or external request.
+const DISABLED_FOOTAGE = {
+  pexelsfootage: {label:'Pexels video',description:'Scoped Auth key and provider qualification required; not enabled',docs:'https://www.pexels.com/api/documentation/'},
+  pixabayfootage: {label:'Pixabay video',description:'Scoped Auth key and provider qualification required; not enabled',docs:'https://pixabay.com/api/docs/'},
+  coverrfootage: {label:'Coverr video',description:'Scoped Auth key and production tier qualification required; not enabled',docs:'https://coverr.co/api/docs/start'},
+};
+
 export function listSources() {
   const api = Object.entries(API_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'api', needsKey: false, ...(s.qualification ? { qualification: s.qualification } : {}) }));
   const paid = Object.entries(PAID_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'paid-api', needsKey: true }));
   const bang = Object.entries(BANG_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'searxng-bang', bang: s.bang }));
-  return [...api, ...paid, ...bang];
+  const disabled = Object.entries(DISABLED_FOOTAGE).map(([id,s])=>({id,...s,categories:['footage-keyed'],kind:'disabled',needsKey:true,qualification:'unavailable until scoped Auth credential and release qualification'}));
+  return [...api, ...paid, ...bang, ...disabled];
 }
 
 export const QUICK_SOURCE_IDS = ['brave', 'github', 'npm', 'stackexchange'];
 
 export function defaultSourceIds(category) {
   const all = listSources();
-  if (category) return all.filter(s => s.categories.includes(category)).map(s => s.id);
+  if (category) return all.filter(s => s.kind !== 'disabled' && s.categories.includes(category)).map(s => s.id);
   // General-web first (Brave, Auth-keyed), then the strongest key-free sources. Fast and relevant
   // without fanning out to 13 slow endpoints for a simple query.
   return ['brave', 'github', 'npm', 'stackexchange', 'wikipedia', 'hackernews', 'arxiv', 'crossref'];
@@ -447,6 +553,8 @@ export function defaultSourceIds(category) {
  */
 export async function searchSource(id, query, { limit = 10, fetchImpl = fetch, searchFn, timeoutMs = 0 } = {}) {
   const source = resolveSourceId(id);
+  const disabled = source && Object.hasOwn(DISABLED_FOOTAGE,source) ? DISABLED_FOOTAGE[source] : null;
+  if (disabled) return {source,label:disabled.label,ok:false,status:'error',count:0,results:[],error:'Source disabled: scoped Auth credential and release qualification required.',ms:0};
   if (!source) throw Object.assign(new Error(`Unknown source: ${id}. Run total-recall csearch sources to list sources.`), { unknownSource: true });
   const started = Date.now();
   const withTimeout = (promise) => timeoutMs > 0

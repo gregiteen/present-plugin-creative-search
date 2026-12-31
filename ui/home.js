@@ -27,7 +27,7 @@ class CreativeSearchHome extends HTMLElement {
     if (typeof value?.surface?.onThemeChange === "function") {
       this._unsubTheme = value.surface.onThemeChange(next => this._applyTheme(next));
     }
-    if (this.isConnected && this.shadowRoot && value?.run && !this.archiveSources) void this.request('sources', ['archives'], 'catalog');
+    if (this.isConnected && this.shadowRoot && value?.run && !this.archiveSources) void this.request('sources', [], 'catalog');
   }
 
   get host() { return this._host; }
@@ -64,14 +64,14 @@ class CreativeSearchHome extends HTMLElement {
         <div class="query">
           <label>Query<input id="query" maxlength="500" required></label>
           <label>Category<select id="category"><option value="">Instance defaults</option></select></label>
-          <label>Archive source<select id="archive-source"><option value="">Search configured instance</option></select></label>
-          <p id="catalog-status" role="status" class="muted">Public archive search loads from the current source catalog.</p>
+          <label>Archive or footage source<select id="archive-source"><option value="">Search configured instance</option></select></label>
+          <p id="catalog-status" role="status" class="muted">Archives and footage load from the current source catalog.</p>
         </div>
         <div class="actions">
           <button type="button" class="primary" id="search">Search</button>
           <button type="button" id="deep">Run deeper research</button>
           <button type="button" id="load-categories">Load categories</button>
-          <button type="button" id="load-archives">Refresh archives</button>
+          <button type="button" id="load-archives">Refresh sources</button>
         </div>
         <section aria-labelledby="sources-title">
           <h3 id="sources-title">Sources</h3>
@@ -95,8 +95,8 @@ class CreativeSearchHome extends HTMLElement {
     root.getElementById('search').addEventListener('click', () => this.search());
     root.getElementById('deep').addEventListener('click', () => this.search(true));
     root.getElementById('load-categories').addEventListener('click', () => this.request('categories', ['list'], 'categories'));
-    root.getElementById('load-archives').addEventListener('click', () => this.request('sources', ['archives'], 'catalog'));
-    if (this.host?.run) void this.request('sources', ['archives'], 'catalog');
+    root.getElementById('load-archives').addEventListener('click', () => this.request('sources', [], 'catalog'));
+    if (this.host?.run) void this.request('sources', [], 'catalog');
     root.getElementById('query').addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void this.search(); }
     });
@@ -117,8 +117,13 @@ class CreativeSearchHome extends HTMLElement {
     const archive = root.getElementById('archive-source').value;
     if (archive) {
       if (deep) {
-        root.getElementById('search-status').textContent = 'Use Search for archive metadata. Deep research is available with the configured instance.';
+        root.getElementById('search-status').textContent = 'Use Search for archive or footage metadata. Deep research is available with the configured instance.';
         return;
+      }
+      if (archive === 'all-footage') {
+        const ids = (this.footageSources || []).filter(s=>s.categories.includes('footage')).map(s=>s.id).join(',');
+        if (!ids) return;
+        return this.request('search', ['--sources', ids, '--timeout', '22000', '--limit', '5', '--', query], 'sources');
       }
       if (archive === 'all-archives') {
         const ids = (this.archiveSources || []).filter(s=>s.qualification==='live-verified metadata search').map(s=>s.id).join(',');
@@ -163,13 +168,18 @@ class CreativeSearchHome extends HTMLElement {
   showArchiveCatalog(sources) {
     if (!Array.isArray(sources)) throw new Error('Missing archive catalog');
     this.archiveSources = sources.filter(s => s.kind === 'api' && s.needsKey === false && Array.isArray(s.categories) && s.categories.includes('archives'));
+    this.footageSources = sources.filter(s => s.kind === 'api' && s.needsKey === false && Array.isArray(s.categories) && (s.categories.includes('footage') || s.categories.includes('footage-review')));
+    const unavailable = sources.filter(s => s.kind === 'disabled' && s.categories?.includes('footage-keyed'));
     const select = this.shadowRoot.getElementById('archive-source');
     const previous = select.value;
     select.replaceChildren(new Option('Search configured instance',''),
       ...(this.archiveSources.length ? [new Option('Verified archive search','all-archives')] : []),
-      ...this.archiveSources.map(s => new Option(s.label + (s.qualification==='documented-api; live qualification pending' ? ' · live check pending' : ''), s.id)));
+      ...this.archiveSources.map(s => new Option(s.label + (s.qualification==='documented-api; live qualification pending' ? ' · live check pending' : ''), s.id)),
+      ...(this.footageSources.some(s=>s.categories.includes('footage')) ? [new Option('Footage · compatible item-license metadata','all-footage')] : []),
+      ...this.footageSources.map(s=>new Option(s.label+(s.categories.includes('footage-review')?' · manual rights review':' · conditional rights'),s.id)),
+      ...unavailable.map(s=>{const option=new Option(s.label+' · unavailable (Auth scope required)',s.id);option.disabled=true;return option;}));
     if ([...select.options].some(o=>o.value===previous)) select.value = previous;
-    return this.archiveSources.length + ' public archive sources. Results are metadata, not access or rights guarantees.';
+    return this.archiveSources.length + ' archive and ' + this.footageSources.length + ' footage sources. Footage licenses are conditional; verify rights before use.';
   }
 
   showCategories(categories) {
@@ -196,8 +206,12 @@ class CreativeSearchHome extends HTMLElement {
       li.append(title);
       const provenance = document.createElement('p');
       provenance.className = 'muted';
-      provenance.textContent = [(row.sources || [row.source || row.engine]).filter(Boolean).join(', '),row.meta?.date,row.meta?.creator,row.meta?.license ? 'Reported license: '+row.meta.license : null,row.meta?.rights ? 'Reported rights: '+row.meta.rights : null,row.meta?.availability].filter(Boolean).join(' · ');
+      provenance.textContent = [(row.sources || [row.source || row.engine]).filter(Boolean).join(', '),row.meta?.date,row.meta?.creator,row.meta?.license ? 'Reported license: '+row.meta.license : null,row.meta?.rights ? 'Reported rights: '+row.meta.rights : null,row.meta?.availability,row.meta?.licenseBucket,row.meta?.rightsStatus,row.meta?.reuseConditions,row.meta?.rightsScope,row.meta?.thirdPartyAudioNotice ? 'Third-party soundtrack notice: review, do not reuse audio' : null,row.meta?.observedAt].filter(Boolean).join(' · ');
       if (provenance.textContent) li.append(provenance);
+      const rightsLink = row.meta?.licenseUrl || row.meta?.policyUrl;
+      if (rightsLink && sourceAddress(rightsLink)) {
+        const license = document.createElement('a'); license.className='address'; license.textContent='Read reported license or policy'; license.href=rightsLink; license.target='_blank'; license.rel='noopener noreferrer'; li.append(license);
+      }
       if (address.textContent) li.append(address);
       if (excerpt.textContent) li.append(excerpt);
       return li;

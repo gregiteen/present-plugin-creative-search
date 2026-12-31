@@ -119,6 +119,59 @@ describe('free source registry', () => {
   });
 });
 
+describe('footage discovery boundaries', () => {
+  it('isolates conditional-license video sources from image and manual-review sources', () => {
+    expect(defaultSourceIds('footage')).toEqual(['prelingerfootage','commonsfootage']);
+    expect(defaultSourceIds('footage-review')).toEqual(['nasafootage']);
+    expect(defaultSourceIds('footage-keyed')).toEqual([]);
+    expect(listSources().find(s=>s.id==='pexelsfootage')).toMatchObject({kind:'disabled',needsKey:true});
+  });
+  it('uses video media type including Ogg and rejects audio, missing or restricted rights', async () => {
+    const make=(pageid,license,mime='application/ogg',mediatype='VIDEO',restrictions='',label='')=>({
+      pageid,title:'File:Test '+pageid,imageinfo:[{mime,mediatype,extmetadata:{Artist:{value:'Example'},LicenseShortName:{value:label},LicenseUrl:{value:license},Restrictions:{value:restrictions}}}]});
+    const fetchImpl=vi.fn().mockResolvedValue(json({query:{pages:[
+      make(1,'https://creativecommons.org/licenses/by/4.0'),
+      make(2,'https://creativecommons.org/licenses/by-sa/3.0','video/webm'),
+      make(3,'https://creativecommons.org/licenses/by-nc/4.0'),
+      make(4,'https://creativecommons.org/licenses/by-nd/4.0'),
+      make(5,'https://creativecommons.org/licenses/by/4.0','application/ogg','AUDIO'),
+      make(6,'https://creativecommons.org/licenses/by/4.0','image/jpeg','BITMAP'),
+      make(7,''),
+      make(8,'https://creativecommons.org/licenses/by/4.0','video/webm','VIDEO','personality rights'),
+      make(9,'https://other.example/licenses/by/4.0'),
+      make(10,'https://creativecommons.org/licenses/by/4.0','video/webm','VIDEO','','CC BY-NC 4.0'),
+      make(11,'https://creativecommons.org/publicdomain/zero/1.0'),
+    ]}}));
+    const r=await searchSource('commonsfootage','cell division',{fetchImpl});
+    expect(r.results.map(x=>x.meta.id)).toEqual(['1','2','11']);
+    expect(r.results[0].meta).toMatchObject({mediaType:'video',licenseBucket:'attribution',commercialEditable:'conditional',shareAlike:false});
+    expect(r.results[1].meta).toMatchObject({licenseBucket:'share-alike',shareAlike:true});
+    expect(r.results[2].meta.licenseBucket).toBe('public-domain');
+    expect(r.results[0].meta.observedAt).toMatch(/^\d{4}-\d\d-/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('gsrsearch')).toBe('cell division filetype:video');
+  });
+  it('requires a Prelinger moving-image record and explicit compatible individual license',async()=>{
+    const template={identifier:'sample',title:'Sample',creator:'Example',mediatype:'movies',collection:['prelinger'],licenseurl:'http://creativecommons.org/licenses/publicdomain/'};
+    const f=vi.fn().mockResolvedValue(json({response:{docs:[template,{...template,identifier:'unknown',licenseurl:undefined},{...template,identifier:'not-video',mediatype:'audio'},{...template,identifier:'outside',collection:['other']},{...template,identifier:'conflict',rights:'all rights reserved'}],numFound:5}}));
+    const r=await searchSource('prelingerfootage','railroad',{fetchImpl:f});
+    expect(r.results.map(x=>x.meta.id)).toEqual(['sample']);
+    expect(r.results[0]).toMatchObject({url:'https://archive.org/details/sample',meta:{licenseBucket:'public-domain',rightsStatus:'provider-asserted'}});
+    expect(new URL(f.mock.calls[0][0]).searchParams.get('q')).toBe('collection:prelinger AND mediatype:movies AND licenseurl:* AND "railroad"');
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('keeps NASA manual-review, identifies soundtrack notice, and makes no asset calls',async()=>{
+    const f=vi.fn().mockResolvedValue(json({collection:{items:[{data:[{nasa_id:'NASA-1',title:'Yeast',media_type:'video',description:'Music provided by Example',center:'ARC'}]},{data:[{nasa_id:'NASA-A',media_type:'audio'}]}]}}));
+    const r=await searchSource('nasafootage','yeast',{fetchImpl:f});
+    expect(r.results).toHaveLength(1);
+    expect(r.results[0]).toMatchObject({url:'https://images.nasa.gov/details/NASA-1',meta:{rightsStatus:'manual-review',commercialEditable:'unverified',thirdPartyAudioNotice:true}});
+    expect(new URL(f.mock.calls[0][0]).searchParams.get('media_type')).toBe('video');
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((await searchSource('coverrfootage','yeast',{fetchImpl:f})).ok).toBe(false);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('public historical archive source adapters', () => {
   it('lists six key-free archive adapters and resolves aliases', () => {
     const ids = listSources().filter(s => s.categories.includes('archives')).map(s=>s.id);
