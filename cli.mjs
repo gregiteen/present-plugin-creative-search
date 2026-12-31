@@ -24,7 +24,7 @@ const PROBES = [
   { categories: 'it', query: 'programming', label: 'Development' },
   { categories: 'images', query: 'nature', label: 'Images' },
 ];
-const COMMANDS = ['query', 'categories', 'deep', 'remember', 'stats', 'health', 'engines', 'config', 'answers', 'suggest', 'fetch', 'news', 'images', 'videos', 'sources', 'source', 'search'];
+const COMMANDS = ['home-search', 'home-settings', 'query', 'categories', 'deep', 'remember', 'stats', 'health', 'engines', 'config', 'answers', 'suggest', 'fetch', 'news', 'images', 'videos', 'sources', 'source', 'search'];
 const USAGE = `Creative Search — Total Recall Plugin
 
 Usage: total-recall csearch <subcommand> [args] [--json]
@@ -44,6 +44,8 @@ Usage: total-recall csearch <subcommand> [args] [--json]
   health                             Check reachable/empty/degraded/error state
   engines                            List engines observed across categories
   config show|set <key> <value>|apply <JSON>|engines|reset
+  home-search <q-parts>               Scoped typed search envelope (Source Desk)
+  home-settings                      Redacted scoped settings summary
 
 --json emits one structured object. Use -- to search for literal option tokens.
 --help / -h shows help without reading settings or making requests.
@@ -305,6 +307,20 @@ function rememberToTR(title, body, tags) {
   } catch (error) { return { ok: false, exitCode: null, error: error.message }; }
 }
 
+/** Safe cross-node Home arguments: fixed q-prefixed base64url chunks, exact typed JSON. */
+export function parseHomeSearch(parts) {
+  if (!Array.isArray(parts) || !parts.length || parts.length > 8 || parts.some(p=>!/^q[A-Za-z0-9_-]{1,179}$/.test(p))) throw Error('Invalid Source Desk request');
+  const encoded=parts.map(p=>p.slice(1)).join(''), bytes=Buffer.from(encoded,'base64url');
+  if(bytes.length>1050||bytes.toString('base64url')!==encoded)throw Error('Invalid Source Desk request');
+  let input;try{input=JSON.parse(bytes.toString('utf8'));}catch{throw Error('Invalid Source Desk request');}
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='archive,category,deep,query'||typeof input.deep!=='boolean'||typeof input.query!=='string'||!input.query.trim()||input.query.length>500||typeof input.category!=='string'||input.category.length>100||typeof input.archive!=='string'||input.archive.length>100)throw Error('Invalid Source Desk request');
+  const query=input.query.trim(),archive=input.archive,category=input.category;
+  if(archive){if(input.deep)throw Error('Deep search is available for the configured instance only');const catalog=listSources().filter(x=>x.kind==='api'&&x.needsKey===false&&Array.isArray(x.categories));const allowed=catalog.filter(x=>x.categories.some(c=>['archives','footage','footage-review'].includes(c)));
+    if(archive==='all-archives'||archive==='all-footage'){const matches=allowed.filter(x=>archive==='all-archives'?x.categories.includes('archives')&&x.qualification==='live-verified metadata search':x.categories.includes('footage'));if(!matches.length)throw Error('No qualified sources');return ['search','--json','--sources',matches.map(x=>x.id).join(','),'--timeout','22000','--limit','5','--',query];}
+    if(!allowed.some(x=>x.id===archive))throw Error('Unknown or restricted source');return ['source','--json','--limit','10','--',archive,query];}
+  if(input.deep)return ['deep','--json','--',query];
+  return category?['categories','--json','--',category,query]:['query','--json','--',query];
+}
 export async function run(argv) {
   const subcommand = argv[3] || 'help';
   const args = argv.slice(4);
@@ -317,6 +333,8 @@ export async function run(argv) {
   try {
     if (!COMMANDS.includes(subcommand)) throw new Error(`Unknown subcommand: ${subcommand}`);
     if (subcommand === 'config') return await configure([argv[0], argv[1], argv[2], ...args]);
+    if (subcommand === 'home-search') return await run([...argv.slice(0,3),...parseHomeSearch(args.filter(x=>x!=='--json'))]);
+    if (subcommand === 'home-settings') {if(args.some(x=>x!=='--json'))throw Error('Settings summary accepts no arguments');const cfg=await loadConfig();return finish({ok:true,endpointConfigured:Boolean(cfg.searxngUrl),defaultLang:cfg.defaultLang,maxResults:cfg.maxResults,timeoutMs:cfg.timeoutMs},json,d=>console.log(d.endpointConfigured?'Search instance configured':'Search instance unavailable'));}
     const allowOptions = subcommand === 'search' ? ['--sources', '--limit', '--quick', '--timeout']
       : subcommand === 'deep' ? ['--sources', '--limit', '--quick', '--timeout']
       : ['source', 'query', 'categories', 'news', 'images', 'videos'].includes(subcommand) ? ['--limit']

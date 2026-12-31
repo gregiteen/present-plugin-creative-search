@@ -1,7 +1,7 @@
 ---
 name: creative-search
 description: "SearXNG-powered creative metasearch with categories, deep research, and memory integration."
-version: 2.4.0
+version: 2.4.1
 repo_scoped: false
 ---
 
@@ -43,3 +43,7 @@ total-recall csearch search <query> --sources <list>  # Fan out across multiple 
 ## Public historical archives
 
 `present csearch sources archives --json` lists six no-key archive sources. Query one with `present csearch source internetarchive "historic atlas" --json`, `dnb` (German bibliography), `loc` (digital collections), `chroniclingamerica` (historic US newspaper collection), `commons` (image file metadata), or `openverse` (open-license image discovery). Explicit fan-out: `present csearch search --sources internetarchive,dnb,openverse --limit 5 --timeout 22000 "historical map" --json`. These are metadata searches, not proof of full-text access, personal genealogy, or reuse rights. Inspect originals and rights statements; don't bypass access restrictions or upstream rate limits.
+
+## Native Source Desk
+
+In Present Home, the scoped Creative Search desk accepts a bounded Unicode search phrase, selects general/news/image/video or documentary metadata, and displays source-linked results with reported rights and date where available. The native host can invoke only explicitly declared read operations; it cannot change configuration, fetch arbitrary URLs, save memory, or access credentials. The owner CLI remains available for those separate workflows. An unavailable or changed scope clears previous results.

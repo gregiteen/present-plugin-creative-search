@@ -60,6 +60,14 @@ afterEach(() => {
 });
 
 describe('csearch owner CLI contract', () => {
+  it('accepts only bounded typed Home search requests and never exposes configured endpoint',async()=>{
+    const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url').match(/.{1,179}/g).map(p=>'q'+p);
+    const input={query:'German church records 1832',category:'general',archive:'',deep:false};
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(jsonResponse({results:[{title:'Fixture',url:'https://example.invalid/source',content:'Result',engine:'source'}],unresponsive_engines:[]})));
+    const out=await capture(['home-search',...enc(input),'--json']);expect(JSON.parse(out.stdout).query).toBe(input.query);
+    for(const invalid of [{...input,path:'/private'}, {...input,archive:'paid provider'}, {...input,archive:'all-archives',deep:true}, {...input,query:' '}, {...input,query:'a'.repeat(501)}]){const r=await capture(['home-search',...enc(invalid),'--json']);expect(JSON.parse(r.stdout).ok).toBe(false);}
+    const summary=JSON.parse((await capture(['home-settings','--json'])).stdout);expect(summary).toEqual({ok:true,endpointConfigured:true,defaultLang:'en',maxResults:5,timeoutMs:10000});expect(summary).not.toHaveProperty('searxngUrl');
+  });
   it('prints one parseable JSON object with the actual result items and observed engines', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
       results: [{ title: 'One', url: 'https://one.example', content: 'first', engine: 'source' }],

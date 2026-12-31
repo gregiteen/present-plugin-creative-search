@@ -27,13 +27,13 @@ typography:
     fontWeight: 650
     letterSpacing: 0.06em
 rounded:
-  sm: 4px
-  md: 8px
+  sm: 14px
+  md: 20px
 spacing:
   sm: 8px
   md: 16px
   lg: 24px
-  touch: 44px
+  touch: 48px
 components:
   source-note:
     backgroundColor: "{colors.surface}"

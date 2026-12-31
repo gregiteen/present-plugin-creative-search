@@ -2,7 +2,8 @@
   "$schema": "https://github.com/gregiteen/total-recall/blob/main/metadata.plugin.schema.json",
   "id": "creative-search",
   "name": "Creative Search",
-  "version": "2.4.0",
+  "native_home_reads": ["home-search","home-settings","sources","categories","health","engines","stats"],
+  "version": "2.4.1",
   "description": "SearXNG-powered creative metasearch with categories, deep research, and memory integration.",
   "reuse": {
     "commands": [],
@@ -33,6 +34,19 @@
         "description": "Validated instance settings in SSSS",
         "effect": "write",
         "timeoutMs": 65000
+      },
+      {
+        "name": "home-search",
+        "description": "Validate and execute a bounded typed Source Desk query",
+        "effect": "read",
+        "timeoutMs": 125000
+      },
+      {
+        "name": "home-settings",
+        "description": "Read a redacted Source Desk settings summary",
+        "effect": "read",
+        "args": [],
+        "timeoutMs": 30000
       },
       {
         "name": "query",
@@ -154,7 +168,8 @@
         "kind": "panel",
         "tag": "tr-creative-search-home",
         "module": "ui/home.js",
-        "description": "Source Desk"
+        "description": "Source Desk",
+        "props": {"host":{"type":"object","required":true,"description":"Scoped authenticated owner reads and Present surface theme."}}
       }
     ]
   },
