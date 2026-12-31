@@ -198,9 +198,11 @@
   },
   "branding": {
     "name": "Creative Search",
-    "color": "#14b8a6",
+    "color": "#773b54",
     "badge": "Creative Search",
-    "font": "space-grotesk"
+    "font": "space-grotesk",
+    "logo": "ui/logo.svg",
+    "accent": "#a04c32"
   },
   "status": {
     "command": "health",

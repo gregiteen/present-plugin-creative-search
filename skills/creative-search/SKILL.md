@@ -47,3 +47,5 @@ total-recall csearch search <query> --sources <list>  # Fan out across multiple 
 ## Native Source Desk
 
 In Present Home, the scoped Creative Search desk accepts a bounded Unicode search phrase, selects general/news/image/video or documentary metadata, and displays source-linked results with reported rights and date where available. The native host can invoke only explicitly declared read operations; it cannot change configuration, fetch arbitrary URLs, save memory, or access credentials. The owner CLI remains available for those separate workflows. An unavailable or changed scope clears previous results.
+
+Native owner brand: the manifest declares the static discovery-prism asset at `ui/logo.svg`; Source Desk plum/clay palette matches the native Home.
