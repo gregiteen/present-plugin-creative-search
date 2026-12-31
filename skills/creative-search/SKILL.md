@@ -1,7 +1,7 @@
 ---
 name: creative-search
 description: "SearXNG-powered creative metasearch with categories, deep research, and memory integration."
-version: 2.2.0
+version: 2.3.0
 repo_scoped: false
 ---
 
@@ -35,3 +35,7 @@ total-recall csearch sources  # List available free API, SearXNG-bang, and optio
 total-recall csearch source <id> <query>  # Query one named source adapter directly
 total-recall csearch search <query> --sources <list>  # Fan out across multiple sources with merged ranked evidence
 ```
+
+## Public historical archives
+
+`present csearch sources archives --json` lists six no-key archive sources. Query one with `present csearch source internetarchive "historic atlas" --json`, `dnb` (German bibliography), `loc` (digital collections), `chroniclingamerica` (historic US newspaper collection), `commons` (image file metadata), or `openverse` (open-license image discovery). Explicit fan-out: `present csearch search --sources internetarchive,dnb,openverse --limit 5 --timeout 22000 "historical map" --json`. These are metadata searches, not proof of full-text access, personal genealogy, or reuse rights. Inspect originals and rights statements; don't bypass access restrictions or upstream rate limits.

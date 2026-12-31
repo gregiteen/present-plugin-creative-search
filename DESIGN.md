@@ -79,3 +79,7 @@ A source note supports one research decision. Desk labels distinguish query, res
 ## Do's and Don'ts
 
 Show real result counts and distinguish partial engine responses from empty searches. Render external excerpts as text. Save findings through the explicit owner command.
+
+## Archive discoverability
+
+Source Desk fetches the public archive catalog through its owning CLI. Choose one source or a bounded archive fan-out. Show provider-specific errors separately from empty results; preserve canonical record links and reported rights. Keep the configured instance and archive-source search modes distinct.

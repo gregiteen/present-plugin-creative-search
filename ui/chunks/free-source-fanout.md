@@ -12,5 +12,5 @@ operations: [sources, source, search]
 <section data-design-component="source-note" aria-label="Free-source research fan-out">
   <p data-design-component="desk-label">Universal adapters</p>
   <h2>Free-source catalog and merged search</h2>
-  <p>List available no-key adapters with <code>sources</code>, target one adapter (such as arXiv, OpenAlex, Hacker News, GitHub, or Wikipedia) with <code>source</code>, or merge and deduplicate multi-source citations with <code>search</code>.</p>
+  <p>List available no-key adapters with <code>sources</code>, target one adapter (such as arXiv, OpenAlex, Hacker News, GitHub, or Wikipedia) with <code>source</code>, or merge and deduplicate multi-source citations with <code>search</code>. Source Desk lists public archive adapters and shows per-source availability and reported rights; verify each original record.</p>
 </section>

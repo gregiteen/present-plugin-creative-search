@@ -118,3 +118,55 @@ describe('free source registry', () => {
     expect(data.results[0]).toMatchObject({ title: 'requests', source: 'pypi', meta: { version: '2.32.0' } });
   });
 });
+
+describe('public historical archive source adapters', () => {
+  it('lists six key-free archive adapters and resolves aliases', () => {
+    const ids = listSources().filter(s => s.categories.includes('archives')).map(s=>s.id);
+    expect(ids).toEqual(['internetarchive','dnb','loc','chroniclingamerica','commons','openverse']);
+    expect(listSources().filter(s=>s.qualification==='live-verified metadata search').map(s=>s.id)).toEqual(['internetarchive','dnb','commons','openverse']);
+    expect(resolveSourceId('internet-archive')).toBe('internetarchive');
+    expect(resolveSourceId('chronicling-america')).toBe('chroniclingamerica');
+  });
+  it('parses IA metadata without downloading an item or assuming rights', async () => {
+    const fetchImpl=vi.fn().mockResolvedValue(json({responseHeader:{status:0},response:{numFound:9,docs:[{identifier:'historic.atlas',title:'Historic atlas',creator:['Example Society'],date:'1895',mediatype:'texts',description:['Map','Directory']} ]}}));
+    const result=await searchSource('internetarchive','historic atlas',{fetchImpl,limit:3});
+    expect(result).toMatchObject({ok:true,total:9,count:1});
+    expect(result.results[0]).toMatchObject({url:'https://archive.org/details/historic.atlas',meta:{creator:'Example Society',date:'1895',mediaType:'texts',rights:''}});
+    const u=new URL(fetchImpl.mock.calls[0][0]);expect(u.pathname).toBe('/advancedsearch.php');expect(u.searchParams.getAll('fl[]')).toContain('identifier');
+  });
+  it('parses DNB OAI Dublin Core IDN and canonical catalogue URL',async()=>{
+    const body='<searchRetrieveResponse><numberOfRecords>2</numberOfRecords><records><record><recordData><dc:title>Mecklenburg &amp; Strelitz</dc:title><dc:identifier xsi:type="dnb:IDN">123456789X</dc:identifier><dc:creator>Example</dc:creator><dc:date>1900</dc:date></recordData></record><record><recordData><dc:title>Second title</dc:title><dc:identifier xsi:type="tel:URL">http://d-nb.info/1234567890/34</dc:identifier></recordData></record></records></searchRetrieveResponse>';
+    const fetchImpl=vi.fn().mockResolvedValue(xml(body));
+    const r=await searchSource('dnb','Mecklenburg-Strelitz',{fetchImpl});
+    expect(r).toMatchObject({ok:true,total:2,count:2});
+    expect(r.results[0]).toMatchObject({title:'Mecklenburg & Strelitz',url:'https://d-nb.info/123456789X',meta:{date:'1900',idn:'123456789X'}});
+    expect(r.results[1].url).toBe('https://d-nb.info/1234567890');
+    expect(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('query')).toBe('WOE="Mecklenburg-Strelitz"');
+  });
+  it('uses current LoC JSON collection endpoint for Chronicling America and separates it from general holdings', async()=>{
+    const f=vi.fn().mockResolvedValue(json({results:[{id:'http://www.loc.gov/item/example/',title:'Historical collection record',description:['Public description'],date:'1900',original_format:['newspaper'],partof:['collection']}],pagination:{total:33}}));
+    expect((await searchSource('loc','historical maps',{fetchImpl:f})).results[0]).toMatchObject({source:'loc',meta:{date:'1900',format:'newspaper'}});
+    expect((await searchSource('chroniclingamerica','historical city',{fetchImpl:f})).results[0].source).toBe('chroniclingamerica');
+    expect(new URL(f.mock.calls[0][0]).pathname).toBe('/search/');
+    expect(new URL(f.mock.calls[1][0]).pathname).toBe('/collections/chronicling-america/');
+  });
+  it('preserves file-page rights metadata without downloading media',async()=>{
+    const f=vi.fn().mockResolvedValue(json({batchcomplete:true,query:{pages:[{pageid:1,title:'File:Historic map',imageinfo:[{mime:'image/jpeg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Historic_map',extmetadata:{LicenseShortName:{value:'Public domain'},Artist:{value:'<b>Example</b>'}}}]}]}}));
+    const c=await searchSource('commons','map',{fetchImpl:f});
+    expect(c.results[0]).toMatchObject({meta:{license:'Public domain',creator:'Example',mime:'image/jpeg'},url:'https://commons.wikimedia.org/wiki/File:Historic_map'});
+    const o=await searchSource('openverse','map',{fetchImpl:vi.fn().mockResolvedValue(json({result_count:7,results:[{title:'Historic map',foreign_landing_url:'https://public.example/map',url:'https://cdn.example/file.jpg',license:'by-sa',license_version:'3.0',license_url:'https://creativecommons.org/licenses/by-sa/3.0/',provider:'example',creator:'Artist'}]}))});
+    expect(o.results[0]).toMatchObject({url:'https://public.example/map',meta:{license:'by-sa',licenseVersion:'3.0',provider:'example',creator:'Artist'}});
+  });
+  it('distinguishes empty from provider diagnostics, malformed JSON and HTTP limits',async()=>{
+    const busy=await searchSource('commons','map',{fetchImpl:vi.fn().mockResolvedValue(json({error:{code:'cirrussearch-too-busy-error',info:'Search is too busy'}}))});
+    expect(busy).toMatchObject({ok:false,status:'error',count:0});
+    const empty=await searchSource('internetarchive','nothing',{fetchImpl:vi.fn().mockResolvedValue(json({response:{docs:[],numFound:0}}))});
+    expect(empty).toMatchObject({ok:true,status:'empty',count:0,total:0});
+    const bad=await searchSource('loc','map',{fetchImpl:vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>{throw new SyntaxError('HTML response')}})});
+    expect(bad).toMatchObject({ok:false,httpStatus:200,status:'error'});
+    const diag=await searchSource('dnb','map',{fetchImpl:vi.fn().mockResolvedValue(xml('<searchRetrieveResponse><diagnostics><diagnostic>bad query</diagnostic></diagnostics></searchRetrieveResponse>'))});
+    expect(diag).toMatchObject({ok:false,status:'error'});
+    const limited=await searchSource('openverse','map',{fetchImpl:vi.fn().mockResolvedValue(json({},false,429))});
+    expect(limited).toMatchObject({ok:false,httpStatus:429});
+  });
+});

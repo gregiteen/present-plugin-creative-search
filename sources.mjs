@@ -9,9 +9,9 @@
 const stripTags = value => String(value ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const decode = value => String(value ?? '')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-  .replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+  .replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (whole, n) => { const cp = Number(n); return Number.isSafeInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : whole; });
 
-const UA = 'TotalRecall-CreativeSearch/2.2 (+https://github.com/gregiteen/tr-plugin-creative-search)';
+const UA = 'Present-CreativeSearch/2.3.0 (+https://github.com/gregiteen/tr-plugin-creative-search)';
 
 async function getJson(url, fetchImpl, timeoutMs = 12000) {
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json', 'user-agent': UA } });
@@ -20,7 +20,8 @@ async function getJson(url, fetchImpl, timeoutMs = 12000) {
     error.status = res.status;
     throw error;
   }
-  return res.json();
+  try { return await res.json(); }
+  catch { const error = new Error('Expected JSON response from search provider'); error.status = res.status; throw error; }
 }
 
 async function getText(url, fetchImpl, timeoutMs = 12000) {
@@ -42,8 +43,128 @@ function xmlValue(block, tag) {
   return decode(stripTags(block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`))?.[1] ?? ''));
 }
 
-/** Public key-free API adapters, each verified live from the configured instance host. */
+// These adapters return public catalogue metadata only. A rights statement is
+// provider-supplied evidence, not a grant to download or redistribute a work.
+const asList = v => Array.isArray(v) ? v : v == null ? [] : [v];
+const textField = v => decode(stripTags(asList(v).join('; '))).slice(0, 300);
+function publicUrl(value) {
+  try {
+    const url = new URL(value);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch {}
+  return null;
+}
+function endpoint(base, params) {
+  const url = new URL(base);
+  for (const [key, value] of Object.entries(params)) for (const v of asList(value)) url.searchParams.append(key, String(v));
+  return url.href;
+}
+function requireRows(value, label, error) {
+  const hasError = Array.isArray(error) ? error.length > 0 : Boolean(error);
+  if (hasError || !Array.isArray(value)) throw new Error(label + ': ' + (hasError ? textField(error) : 'unexpected response shape'));
+  return value;
+}
+function resultEnvelope(rows, total, label, sourceRows) {
+  if (!rows.length && (sourceRows.length || Number(total) > 0)) throw new Error(label + ': response contains no usable item links');
+  return { results: rows, total: total != null && Number.isSafeInteger(Number(total)) && Number(total) >= rows.length ? Number(total) : rows.length };
+}
+async function locCatalogue(query, { limit, fetchImpl }, source, collection) {
+  const url = endpoint(collection ? 'https://www.loc.gov/collections/chronicling-america/' : 'https://www.loc.gov/search/', {q:query, fo:'json', c:clamp(limit,1,25), at:'results,pagination'});
+  const data = await getJson(url, fetchImpl, 20000);
+  const rows = requireRows(data.results, 'Library of Congress', data.error || data.errors);
+  const records = rows.filter(item => publicUrl(item.id || item.url)).map(item => ({
+    title: textField(item.title) || 'Library of Congress record', url: publicUrl(item.id || item.url),
+    snippet: textField(item.description || item.extract || item.subject), source,
+    meta: { date: textField(item.date), format: textField(item.original_format), collection: textField(item.partof), rights: textField(item.rights), availability: 'catalogue metadata; inspect item record' },
+  }));
+  return resultEnvelope(records, data.pagination?.total, 'Library of Congress', rows);
+}
+/** Public key-free API adapters. Reachability varies by provider; errors stay explicit. */
 export const API_ADAPTERS = {
+  internetarchive: {
+    label: 'Internet Archive', categories: ['archives','history','genealogy','books','reference'],
+    description: 'Public item metadata; digitization and access vary by item, not full-text person search', qualification: 'live-verified metadata search',
+    async search(query, { limit, fetchImpl }) {
+      const u = endpoint('https://archive.org/advancedsearch.php', { q:query, output:'json', rows:clamp(limit,1,25), page:1,
+        'fl[]':['identifier','title','creator','date','mediatype','description','rights','licenseurl'] });
+      const data = await getJson(u, fetchImpl);
+      const rows = requireRows(data.response?.docs,'Internet Archive',data.error || data.responseHeader?.status && 'provider search error');
+      const records = rows.filter(row => typeof row.identifier === 'string' && /^[A-Za-z0-9._-]+$/.test(row.identifier)).map(row => ({
+        title: textField(row.title) || row.identifier, url: 'https://archive.org/details/' + encodeURIComponent(row.identifier),
+        snippet: textField(row.description), source: 'internetarchive',
+        meta: { identifier: row.identifier, creator: textField(row.creator), date: textField(row.date), mediaType: textField(row.mediatype), rights: textField(row.rights), licenseUrl: publicUrl(asList(row.licenseurl)[0]), availability:'item metadata only; inspect access and rights' },
+      }));
+      return resultEnvelope(records, data.response.numFound, 'Internet Archive', rows);
+    },
+  },
+  dnb: {
+    label: 'German National Library', categories: ['archives','history','genealogy','books','reference'],
+    description: 'German bibliography via SRU; catalogue metadata, not parish registers or proof of digitization', qualification: 'live-verified metadata search',
+    async search(query, { limit, fetchImpl }) {
+      // Quote literal keywords in the documented SRU word index, not arbitrary CQL.
+      const quoted = String(query).replace(/[\\"]/g, ' ').trim();
+      const u = endpoint('https://services.dnb.de/sru/dnb', {version:'1.1',operation:'searchRetrieve',query:'WOE="'+quoted+'"',recordSchema:'oai_dc',maximumRecords:clamp(limit,1,25)});
+      const xml = await getText(u, fetchImpl);
+      if (!/<(?:\w+:)?searchRetrieveResponse\b/.test(xml) || /<(?:\w+:)?diagnostic\b/.test(xml)) throw new Error('German National Library: SRU diagnostic or unexpected response');
+      const countText = xml.match(/<(?:\w+:)?numberOfRecords>(\d+)<\/(?:\w+:)?numberOfRecords>/)?.[1];
+      if (countText === undefined) throw new Error('German National Library: missing record count');
+      const rows = [...xml.matchAll(/<(?:\w+:)?record(?=[\s>])[^>]*>([\s\S]*?)<\/(?:\w+:)?record>/g)].map(m=>m[1]);
+      const records = rows.map(row => {
+        const idn = row.match(/<dc:identifier\b[^>]*xsi:type="dnb:IDN"[^>]*>([0-9X]+)<\/dc:identifier>/)?.[1];
+        const linkId = xmlBlocks(row,'dc:identifier').map(v=>v.match(/^https?:\/\/d-nb\.info\/([0-9X]+)(?:\/|$)/)?.[1]).find(Boolean);
+        const id = idn || linkId;
+        if (!id) return null;
+        return {title:xmlValue(row,'dc:title') || 'DNB '+id, url:'https://d-nb.info/'+id, snippet:textField(xmlBlocks(row,'dc:creator').concat(xmlBlocks(row,'dc:publisher'))),
+          source:'dnb', meta:{idn:id,date:xmlValue(row,'dc:date'),language:xmlValue(row,'dc:language'),subject:textField(xmlBlocks(row,'dc:subject')),availability:'bibliographic metadata; check holdings and digital access'}};
+      }).filter(Boolean);
+      return resultEnvelope(records, Number(countText), 'German National Library', rows);
+    },
+  },
+  loc: {
+    label: 'Library of Congress', categories: ['archives','history','genealogy','reference','images'],
+    description: 'Public digital-collection records; not the complete library catalog', qualification: 'documented-api; live qualification pending',
+    search(query, options) { return locCatalogue(query, options, 'loc', false); },
+  },
+  chroniclingamerica: {
+    label: 'Chronicling America', categories: ['archives','history','genealogy','news'],
+    description: 'Historic US newspaper collection through current LoC API; OCR and date coverage vary', qualification: 'documented-api; live qualification pending',
+    search(query, options) { return locCatalogue(query, options, 'chroniclingamerica', true); },
+  },
+  commons: {
+    label: 'Wikimedia Commons', categories: ['archives','history','images','reference'],
+    description: 'Public file-page image metadata with reported license and attribution; verify each original', qualification: 'live-verified metadata search',
+    async search(query, { limit, fetchImpl }) {
+      const u = endpoint('https://commons.wikimedia.org/w/api.php',{action:'query',generator:'search',gsrsearch:query,gsrnamespace:6,gsrlimit:clamp(limit,1,25),prop:'imageinfo',iiprop:'url|mime|extmetadata',iiextmetadatafilter:'LicenseShortName|UsageTerms|Artist|Credit|AttributionRequired|ImageDescription',format:'json',formatversion:2});
+      const data = await getJson(u, fetchImpl);
+      if (data.error) throw new Error('Wikimedia Commons: '+textField(data.error.info || data.error.code));
+      if (!data.query && data.batchcomplete !== true && data.batchcomplete !== '') throw new Error('Wikimedia Commons: unexpected response shape');
+      const rows = requireRows(data.query?.pages ?? [], 'Wikimedia Commons');
+      const records = rows.map(row => {
+        const info = row.imageinfo?.[0];
+        if (!info || !String(info.mime).startsWith('image/')) return null;
+        const url = publicUrl(info.descriptionurl) || (Number.isInteger(row.pageid) ? 'https://commons.wikimedia.org/?curid='+row.pageid : null);
+        if (!url) return null;
+        const field = key => textField(info.extmetadata?.[key]?.value);
+        return {title:textField(row.title) || 'Commons image',url,snippet:field('ImageDescription'),source:'commons',meta:{license:field('LicenseShortName'),usageTerms:field('UsageTerms'),creator:field('Artist'),credit:field('Credit'),attributionRequired:field('AttributionRequired'),mime:info.mime,availability:'file metadata only; verify original license'}};
+      }).filter(Boolean);
+      // Generator does not provide a global hit count. Filtered non-images are not errors.
+      return {results:records,total:records.length};
+    },
+  },
+  openverse: {
+    label: 'Openverse images', categories: ['archives','history','images','reference'],
+    description: 'Open-license image discovery across institutions; provider metadata only, verify original license', qualification: 'live-verified metadata search',
+    async search(query, { limit, fetchImpl }) {
+      const u = endpoint('https://api.openverse.org/v1/images/',{q:query,page_size:clamp(limit,1,20)});
+      const data = await getJson(u,fetchImpl);
+      const rows = requireRows(data.results,'Openverse',data.detail);
+      const records = rows.map(row=>{
+        const url = publicUrl(row.foreign_landing_url);
+        return url ? {title:textField(row.title)||'Image record',url,snippet:textField(row.attribution),source:'openverse',meta:{creator:textField(row.creator),license:textField(row.license),licenseVersion:textField(row.license_version),licenseUrl:publicUrl(row.license_url),provider:textField(row.provider),collection:textField(row.source),availability:'indexed image metadata; verify source license'}} : null;
+      }).filter(Boolean);
+      return resultEnvelope(records,data.result_count,'Openverse',rows);
+    },
+  },
   arxiv: {
     label: 'arXiv', categories: ['science', 'academic'], description: 'arXiv preprints (Atom API)',
     async search(query, { limit, fetchImpl }) {
@@ -291,7 +412,7 @@ export const BANG_ADAPTERS = {
   reddit: { label: 'Reddit', categories: ['community'], bang: '!reddit', description: 'Reddit via the SearXNG instance' },
 };
 
-const BANG_ALIASES = { 'google-scholar': 'googlescholar', 'semantic-scholar': 'semanticscholar', 'stack-overflow': 'stackexchange', stackoverflow: 'stackexchange', hn: 'hackernews', 'open-library': 'openlibrary', docker: 'dockerhub' };
+const BANG_ALIASES = { 'google-scholar': 'googlescholar', 'semantic-scholar': 'semanticscholar', 'stack-overflow': 'stackexchange', stackoverflow: 'stackexchange', hn: 'hackernews', 'open-library': 'openlibrary', docker: 'dockerhub', 'internet-archive': 'internetarchive', 'library-of-congress': 'loc', 'chronicling-america': 'chroniclingamerica', 'wikimedia-commons': 'commons', 'german-national-library': 'dnb' };
 
 export function resolveSourceId(name) {
   const key = String(name || '').toLowerCase().replace(/\s+/g, '');
@@ -304,7 +425,7 @@ export function resolveSourceId(name) {
 }
 
 export function listSources() {
-  const api = Object.entries(API_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'api', needsKey: false }));
+  const api = Object.entries(API_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'api', needsKey: false, ...(s.qualification ? { qualification: s.qualification } : {}) }));
   const paid = Object.entries(PAID_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'paid-api', needsKey: true }));
   const bang = Object.entries(BANG_ADAPTERS).map(([id, s]) => ({ id, label: s.label, categories: s.categories, description: s.description, kind: 'searxng-bang', bang: s.bang }));
   return [...api, ...paid, ...bang];

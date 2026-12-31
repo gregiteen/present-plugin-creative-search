@@ -1,4 +1,4 @@
-const views = { query: 'Search', categories: 'Categories', deep: 'Research', health: 'Health', engines: 'Engines', stats: 'Engine statistics', config: 'Settings' };
+const views = { query: 'Search', categories: 'Categories', deep: 'Research', health: 'Health', engines: 'Engines', stats: 'Engine statistics', config: 'Settings', sources: 'Archive catalog', source: 'Archive search', search: 'Archive search' };
 
 function sourceAddress(value) {
   try {
@@ -27,6 +27,7 @@ class CreativeSearchHome extends HTMLElement {
     if (typeof value?.surface?.onThemeChange === "function") {
       this._unsubTheme = value.surface.onThemeChange(next => this._applyTheme(next));
     }
+    if (this.isConnected && this.shadowRoot && value?.run && !this.archiveSources) void this.request('sources', ['archives'], 'catalog');
   }
 
   get host() { return this._host; }
@@ -51,9 +52,9 @@ class CreativeSearchHome extends HTMLElement {
         input,select,button{box-sizing:border-box;padding:.3em .65em;background:var(--ph-obj-bg,var(--color-surface,#fffbf7));color:inherit;border:1px solid var(--ph-obj-border,var(--color-border,#cbb8bd));border-radius:var(--ph-radius,var(--radius-sm,4px))}
         button,summary{cursor:pointer}.actions{display:flex;flex-wrap:wrap;gap:var(--spacing-sm,8px);margin:.8em 0}
         .primary{background:var(--color-primary,#773b54);color:var(--color-on-primary,#fff)}button:disabled{opacity:.6;cursor:wait}
-        button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--color-primary,#773b54);outline-offset:3px}
+        button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--color-primary,#773b54);outline-offset:3px}
         ol{padding-inline-start:1.5em}.source{border-block-start:1px solid var(--color-border,#cbb8bd);padding:.55em 0;overflow-wrap:anywhere}
-        .source strong{font-size:1.1rem}.source p,.muted{color:var(--ph-obj-muted,var(--color-muted,#65515d))}.address{font: .82rem var(--typography-label-font-family,ui-monospace,monospace)}
+        .source strong{font-size:1.1rem}.source p,.muted{color:var(--ph-obj-muted,var(--color-muted,#65515d))}.address{color:var(--color-accent,#a04c32);display:block;font: .82rem var(--typography-label-font-family,ui-monospace,monospace)}
         details{background:var(--ph-obj-bg,var(--color-surface,#fffbf7));padding:.3em var(--spacing-md,16px);border:1px solid var(--ph-obj-border,var(--color-border,#cbb8bd));border-radius:var(--ph-radius,var(--radius-md,8px))}
         summary{line-height:var(--spacing-touch,44px);font-weight:700}footer{margin-top:var(--spacing-md,16px)}
         @media(max-width:570px){.query{grid-template-columns:minmax(0,1fr)}}
@@ -63,11 +64,14 @@ class CreativeSearchHome extends HTMLElement {
         <div class="query">
           <label>Query<input id="query" maxlength="500" required></label>
           <label>Category<select id="category"><option value="">Instance defaults</option></select></label>
+          <label>Archive source<select id="archive-source"><option value="">Search configured instance</option></select></label>
+          <p id="catalog-status" role="status" class="muted">Public archive search loads from the current source catalog.</p>
         </div>
         <div class="actions">
           <button type="button" class="primary" id="search">Search</button>
           <button type="button" id="deep">Run deeper research</button>
           <button type="button" id="load-categories">Load categories</button>
+          <button type="button" id="load-archives">Refresh archives</button>
         </div>
         <section aria-labelledby="sources-title">
           <h3 id="sources-title">Sources</h3>
@@ -91,6 +95,8 @@ class CreativeSearchHome extends HTMLElement {
     root.getElementById('search').addEventListener('click', () => this.search());
     root.getElementById('deep').addEventListener('click', () => this.search(true));
     root.getElementById('load-categories').addEventListener('click', () => this.request('categories', ['list'], 'categories'));
+    root.getElementById('load-archives').addEventListener('click', () => this.request('sources', ['archives'], 'catalog'));
+    if (this.host?.run) void this.request('sources', ['archives'], 'catalog');
     root.getElementById('query').addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void this.search(); }
     });
@@ -108,6 +114,19 @@ class CreativeSearchHome extends HTMLElement {
       root.getElementById('search-status').textContent = 'Enter a query to start.';
       return;
     }
+    const archive = root.getElementById('archive-source').value;
+    if (archive) {
+      if (deep) {
+        root.getElementById('search-status').textContent = 'Use Search for archive metadata. Deep research is available with the configured instance.';
+        return;
+      }
+      if (archive === 'all-archives') {
+        const ids = (this.archiveSources || []).filter(s=>s.qualification==='live-verified metadata search').map(s=>s.id).join(',');
+        if (!ids) return;
+        return this.request('search', ['--sources', ids, '--timeout', '22000', '--limit', '5', '--', query], 'sources');
+      }
+      return this.request('source', ['--limit','10','--', archive, query], 'sources');
+    }
     if (deep) return this.request('deep', ['--', query], 'sources');
     return this.request(category ? 'categories' : 'query', category ? ['--', category, query] : ['--', query], 'sources');
   }
@@ -117,25 +136,40 @@ class CreativeSearchHome extends HTMLElement {
     this.pending = true;
     const root = this.shadowRoot;
     const buttons = root.querySelectorAll('button');
-    const status = root.getElementById(area === 'diagnostic' ? 'diagnostic-status' : 'search-status');
+    const status = root.getElementById(area === 'catalog' ? 'catalog-status' : area === 'diagnostic' ? 'diagnostic-status' : 'search-status');
     if (area === 'sources') root.getElementById('sources').replaceChildren();
     if (area === 'diagnostic') root.getElementById('diagnostics').replaceChildren();
     for (const button of buttons) button.disabled = true;
     status.textContent = 'Running ' + views[command].toLowerCase() + '…';
     try {
-      const options = args[0] === '--' ? ['--json', ...args] : [...args, '--json'];
+      const options = args.includes('--') ? ['--json', ...args] : [...args, '--json'];
       const response = await this.host.run(command, options);
-      const data = typeof response === 'string' ? JSON.parse(response) : response;
-      if (!data || data.ok === false) throw new Error('Unavailable evidence');
-      if (area === 'categories') status.textContent = this.showCategories(data.categories);
+      const output = response?.output ?? response;
+      const data = typeof output === 'string' ? JSON.parse(output) : output;
+      if (area === 'sources' && data?.results && data.ok === false) { status.textContent = this.showSources(data); return; }
+      if (!data || response?.success === false || data.ok === false) throw new Error('Unavailable evidence');
+      if (area === 'catalog') status.textContent = this.showArchiveCatalog(data.sources);
+      else if (area === 'categories') status.textContent = this.showCategories(data.categories);
       else if (area === 'sources') status.textContent = this.showSources(data);
       else status.textContent = this.showDiagnostics(command, data);
     } catch {
-      status.textContent = views[command] + ' unavailable. Check the configured search instance.';
+      status.textContent = views[command] + ' unavailable. Check the selected source or connection.';
     } finally {
       this.pending = false;
       for (const button of buttons) button.disabled = false;
     }
+  }
+
+  showArchiveCatalog(sources) {
+    if (!Array.isArray(sources)) throw new Error('Missing archive catalog');
+    this.archiveSources = sources.filter(s => s.kind === 'api' && s.needsKey === false && Array.isArray(s.categories) && s.categories.includes('archives'));
+    const select = this.shadowRoot.getElementById('archive-source');
+    const previous = select.value;
+    select.replaceChildren(new Option('Search configured instance',''),
+      ...(this.archiveSources.length ? [new Option('Verified archive search','all-archives')] : []),
+      ...this.archiveSources.map(s => new Option(s.label + (s.qualification==='documented-api; live qualification pending' ? ' · live check pending' : ''), s.id)));
+    if ([...select.options].some(o=>o.value===previous)) select.value = previous;
+    return this.archiveSources.length + ' public archive sources. Results are metadata, not access or rights guarantees.';
   }
 
   showCategories(categories) {
@@ -153,20 +187,26 @@ class CreativeSearchHome extends HTMLElement {
       li.className = 'source';
       const title = document.createElement('strong');
       title.textContent = typeof row.title === 'string' ? row.title.slice(0, 240) : 'Untitled source';
-      const address = document.createElement('p');
+      const address = document.createElement('a');
       address.className = 'address';
       address.textContent = sourceAddress(row.url);
+      if (address.textContent) { address.href = row.url; address.target = '_blank'; address.rel = 'noopener noreferrer'; address.title = 'Open source record'; }
       const excerpt = document.createElement('p');
-      excerpt.textContent = typeof row.content === 'string' ? row.content.slice(0, 320) : '';
+      excerpt.textContent = typeof (row.snippet ?? row.content) === 'string' ? (row.snippet ?? row.content).slice(0, 320) : '';
       li.append(title);
+      const provenance = document.createElement('p');
+      provenance.className = 'muted';
+      provenance.textContent = [(row.sources || [row.source || row.engine]).filter(Boolean).join(', '),row.meta?.date,row.meta?.creator,row.meta?.license ? 'Reported license: '+row.meta.license : null,row.meta?.rights ? 'Reported rights: '+row.meta.rights : null,row.meta?.availability].filter(Boolean).join(' · ');
+      if (provenance.textContent) li.append(provenance);
       if (address.textContent) li.append(address);
       if (excerpt.textContent) li.append(excerpt);
       return li;
     });
     this.shadowRoot.getElementById('sources').replaceChildren(...items);
-    if (!items.length) return 'No sources returned.';
+    const outcomes = (data.outcomes || []).map(o => o.source+': '+(o.ok ? o.count+' results' : 'unavailable')).join(' · ');
+    if (!items.length) return (data.ok === false ? 'Search unavailable: '+(data.error || 'provider error') : 'No sources returned.') + (outcomes ? ' '+outcomes : '');
     return 'Showing ' + items.length + ' of ' + data.results.length + ' sources.' +
-      (data.status === 'degraded' ? ' Some engines reported failures.' : '');
+      (data.status === 'degraded' ? ' Some engines reported failures.' : '') + (outcomes ? ' '+outcomes : '');
   }
 
   showDiagnostics(command, data) {
