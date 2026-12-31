@@ -1,7 +1,7 @@
 ---
 name: creative-search
 description: "SearXNG-powered creative metasearch with categories, deep research, and memory integration."
-version: 2.4.1
+version: 2.4.2
 repo_scoped: false
 ---
 
@@ -49,3 +49,6 @@ total-recall csearch search <query> --sources <list>  # Fan out across multiple 
 In Present Home, the scoped Creative Search desk accepts a bounded Unicode search phrase, selects general/news/image/video or documentary metadata, and displays source-linked results with reported rights and date where available. The native host can invoke only explicitly declared read operations; it cannot change configuration, fetch arbitrary URLs, save memory, or access credentials. The owner CLI remains available for those separate workflows. An unavailable or changed scope clears previous results.
 
 Native owner brand: the manifest declares the static discovery-prism asset at `ui/logo.svg`; Source Desk plum/clay palette matches the native Home.
+
+## Typed native search
+Present Home uses the exact signed local-global owner callback `home-search-owner` for public metadata catalog/query only. The Home exposes web, image, footage, audio metadata and document types with allowed key-free engines. Cancelled or changed scopes discard results. No paid/credentialed engines, generic CLI invocation, media bytes, playback, or download are authorized by this Home. Report item rights and provenance as provider assertions. Broader operator-authorized CLI settings remain separate.

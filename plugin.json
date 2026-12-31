@@ -2,8 +2,8 @@
   "$schema": "https://github.com/gregiteen/total-recall/blob/main/metadata.plugin.schema.json",
   "id": "creative-search",
   "name": "Creative Search",
-  "native_home_reads": ["home-search","home-settings","sources","categories","health","engines","stats"],
-  "version": "2.4.1",
+  "native_home_reads": [],
+  "version": "2.4.2",
   "description": "SearXNG-powered creative metasearch with categories, deep research, and memory integration.",
   "reuse": {
     "commands": [],
@@ -169,7 +169,13 @@
         "tag": "tr-creative-search-home",
         "module": "ui/home.js",
         "description": "Source Desk",
-        "props": {"host":{"type":"object","required":true,"description":"Scoped authenticated owner reads and Present surface theme."}}
+        "props": {
+          "host": {
+            "type": "object",
+            "required": true,
+            "description": "Scoped authenticated owner reads and Present surface theme."
+          }
+        }
       }
     ]
   },
@@ -214,5 +220,10 @@
       "path": "./skills/creative-search/SKILL.md",
       "description": "SearXNG-powered creative metasearch with categories, deep research, and memory integration."
     }
-  ]
+  ],
+  "runtime": {
+    "modules": {
+      "home-search-owner": "./home-search.mjs"
+    }
+  }
 }
