@@ -33,117 +33,364 @@
         "name": "config",
         "description": "Validated instance settings in SSSS",
         "effect": "write",
-        "timeoutMs": 65000
+        "timeoutMs": 65000,
+        "when_to_use": "Validated instance settings in SSSS.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch config",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present csearch config --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "home-search",
         "description": "Validate and execute a bounded typed Source Desk query",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Validate and execute a bounded typed Source Desk query.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch home-search",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch home-search --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "home-settings",
         "description": "Read a redacted Source Desk settings summary",
         "effect": "read",
         "args": [],
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "when_to_use": "Read a redacted Source Desk settings summary.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch home-settings",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch home-settings --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "query",
         "description": "Search for terms",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search for terms.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch query",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch query --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "health",
         "description": "Check SearXNG health",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Check SearXNG health.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch health",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch health --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "engines",
         "description": "List active engines",
         "effect": "read",
-        "timeoutMs": 600000
+        "timeoutMs": 600000,
+        "when_to_use": "List active engines.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch engines",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch engines --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "categories",
         "description": "Search with category filter",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search with category filter.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch categories",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch categories --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "deep",
         "description": "Multi-step deep research",
         "effect": "read",
-        "timeoutMs": 600000
+        "timeoutMs": 600000,
+        "when_to_use": "Multi-step deep research.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch deep",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch deep --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "remember",
         "description": "Search and save to TR memory",
         "effect": "write",
         "sensitive_output": true,
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "when_to_use": "Search and save to TR memory.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch remember",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present csearch remember --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "stats",
         "description": "Engine health stats",
         "effect": "read",
-        "timeoutMs": 600000
+        "timeoutMs": 600000,
+        "when_to_use": "Engine health stats.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch stats",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch stats --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "answers",
         "description": "Instant answers, corrections and suggestions",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Instant answers, corrections and suggestions.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch answers",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch answers --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "suggest",
         "description": "Instance autocomplete suggestions",
         "effect": "read",
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "when_to_use": "Instance autocomplete suggestions.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch suggest",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch suggest --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "fetch",
         "description": "Read a result page and extract its text",
         "effect": "read",
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "when_to_use": "Read a result page and extract its text.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch fetch",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch fetch --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "news",
         "description": "Search the news category",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search the news category.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch news",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch news --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "images",
         "description": "Search the images category",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search the images category.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch images",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch images --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "videos",
         "description": "Search the videos category",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search the videos category.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch videos",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch videos --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "sources",
         "description": "List free search sources and their categories",
         "effect": "read",
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "when_to_use": "List free search sources and their categories.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch sources",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch sources --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "source",
         "description": "Search one named free source",
         "effect": "read",
-        "timeoutMs": 125000
+        "timeoutMs": 125000,
+        "when_to_use": "Search one named free source.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch source",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch source --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       },
       {
         "name": "search",
         "description": "Fan out across free sources and merge results",
         "effect": "read",
-        "timeoutMs": 180000
+        "timeoutMs": 180000,
+        "when_to_use": "Fan out across free sources and merge results.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for csearch search",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present csearch search --json"
+        ],
+        "next_commands": [
+          "present csearch --help"
+        ]
       }
     ],
     "answers_help": true
