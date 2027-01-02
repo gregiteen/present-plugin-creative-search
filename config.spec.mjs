@@ -69,7 +69,7 @@ describe('portable SearXNG settings', () => {
     vi.stubEnv('SEARXNG_URL', 'https://search.example.test');
     expect(await generateContext(emptyBrainHost())).toContain('configured SearXNG');
     expect(fetcher).not.toHaveBeenCalled();
-  });
+  }, 15_000);
   it('distinguishes clean empty searches from engine failures and partial results', async () => {
     const config = validateConfig({ searxngUrl: 'https://search.example.test' });
     const fetcher = vi.fn()

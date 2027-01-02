@@ -53,8 +53,8 @@ async function hostApi({ packageRoot = process.env.TR_PACKAGE_ROOT, projectRoot 
   if (!packageRoot) throw new Error('Run through the Total Recall plugin host');
   if (!path.isAbsolute(packageRoot) || JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).name !== 'total-recall-brain') throw new Error('Invalid native Total Recall host');
   const load = name => import(pathToFileURL(path.join(packageRoot, 'src/core', name)).href);
-  const [{ getPlugin }, store] = await Promise.all([load('plugin-loader.mjs'), load('plugin-store.mjs')]);
-  const installed = plugin || getPlugin('creative-search', projectRoot);
+  const store = await load('plugin-store.mjs');
+  const installed = plugin || (await load('plugin-loader.mjs')).getPlugin('creative-search', projectRoot);
   if (!installed?.valid) throw new Error('Install Creative Search first');
   return { plugin: installed, store };
 }
