@@ -52,3 +52,7 @@ Native owner brand: the manifest declares the static discovery-prism asset at `u
 
 ## Typed native search
 Present Home uses the exact signed local-global owner callback `home-search-owner` for public metadata catalog/query only. The Home exposes web, image, footage, audio metadata and document types with allowed key-free engines. Cancelled or changed scopes discard results. No paid/credentialed engines, generic CLI invocation, media bytes, playback, or download are authorized by this Home. Report item rights and provenance as provider assertions. Broader operator-authorized CLI settings remain separate.
+
+### Scoped Source Desk CLI Operations
+
+`present csearch home-search --json` validates and executes a bounded typed Source Desk query, and `present csearch home-settings --json` returns a redacted Source Desk settings summary without exposing credentials.
